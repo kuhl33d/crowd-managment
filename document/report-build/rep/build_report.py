@@ -1,5 +1,5 @@
 import sys, re, os, shutil, zipfile, subprocess
-SP = '/tmp/claude-1000/s/137341661189/scratchpad'
+SP = '/workspaces/crowd-managment/document/report-build'
 SK = '/home/codespace/.claude/skills/synced/aac56f14-1192-470a-aa6e-fa22e3af6d4d_cc8b9794-aa4f-4332-9416-e11489437b55/docx'
 TPL = '/workspaces/crowd-managment/document/Graduation_Project_Template.docx'
 U = SP + '/rep/u'
@@ -9,14 +9,14 @@ subprocess.run([sys.executable, SK + '/scripts/merge_runs.py', U + '/'], check=T
 sys.path.insert(0, SP + '/rep')
 import lib; lib.init(U)
 from lib import *
-import ch1, ch2, ch3
+import ch1, ch2, ch3, ch4
 
 DOC = U + '/word/document.xml'
 x = open(DOC, encoding='utf8').read()
 
 # ------------------------------------------------------------ citations
-REF = {**ch1.REFS1, **ch2.REFS2, **ch3.REFS3}
-bodies = [''.join(ch1.C), ''.join(ch2.C), ''.join(ch3.C)]
+REF = {**ch1.REFS1, **ch2.REFS2, **ch3.REFS3, **ch4.REFS4}
+bodies = [''.join(ch1.C), ''.join(ch2.C), ''.join(ch3.C), ''.join(ch4.C)]
 order = []
 for b in bodies:
     for k in re.findall(r'\[@([a-z0-9]+)\]', b):
@@ -39,6 +39,7 @@ def splice(s, first_heading, next_label, body):
 x = splice(x, '1.1  Overview', 'Chapter 2', bodies[0])
 x = splice(x, '2.1  Introduction', 'Chapter 3', bodies[1])
 x = splice(x, '3.1  Introduction', 'Chapter 4', bodies[2])
+x = splice(x, '4.1  Introduction', 'Chapter 5', bodies[3])
 
 # ------------------------------------------------------------ front matter
 def replace_para(s, marker, new):
@@ -99,7 +100,7 @@ keep.update({'BLE': 'Bluetooth Low Energy', 'CCTV': 'Closed-Circuit Television',
     'MOTA': 'Multiple Object Tracking Accuracy', 'MQTT': 'Message Queuing Telemetry Transport', 'MTMCT': 'Multi-Target Multi-Camera Tracking',
     'NTP': 'Network Time Protocol', 'PDR': 'Pedestrian Dead Reckoning', 'QR': 'Quick Response (code)', 'Re-ID': 'Person Re-Identification',
     'RFID': 'Radio-Frequency Identification', 'RTSP': 'Real-Time Streaming Protocol', 'TLS': 'Transport Layer Security',
-    'TOTP': 'Time-based One-Time Password', 'UWB': 'Ultra-Wideband', 'YOLO': 'You Only Look Once (object detector)'})
+    'TOTP': 'Time-based One-Time Password', 'DFD': 'Data Flow Diagram', 'FP16': '16-bit Floating Point', 'JWT': 'JSON Web Token', 'ONNX': 'Open Neural Network Exchange', 'PoE': 'Power over Ethernet', 'RBAC': 'Role-Based Access Control', 'REST': 'Representational State Transfer', 'VLAN': 'Virtual Local Area Network', 'VRAM': 'Video Random-Access Memory', 'UQ': 'Unique (constraint)', 'PK / FK': 'Primary Key / Foreign Key', 'UWB': 'Ultra-Wideband', 'YOLO': 'You Only Look Once (object detector)'})
 def fill(row, a, b):
     out = row
     for c, v in zip(re.findall(r'<w:tc>.*?</w:tc>', row, re.S), [a, b]):

@@ -1,6 +1,6 @@
 import re, subprocess, sys
 from xml.sax.saxutils import escape
-R = '/tmp/claude-1000/s/137341661189/scratchpad/rep'
+R = '/workspaces/crowd-managment/document/report-build/rep'
 DOC = R + '/u/word/document.xml'; STY = R + '/u/word/styles.xml'; PDF = sys.argv[1]
 x = open(DOC, encoding='utf8').read()
 RF = '<w:rFonts w:ascii="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman" w:hAnsi="Times New Roman"/>'

@@ -1,5 +1,5 @@
 from lib import *
-FIG = '/tmp/claude-1000/s/137341661189/scratchpad/fig'
+FIG = '/workspaces/crowd-managment/document/report-build/fig'
 C = []
 A = C.append
 IV, PR, DR, LT = 'Interview', 'Proposal', 'Design review', 'Literature'
