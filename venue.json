@@ -1,0 +1,39 @@
+{
+  "name": "Pilot Hall (small indoor venue)",
+  "units": "meters",
+  "size": { "w": 40, "h": 25 },
+  "roles": ["attendee", "vip", "staff", "security"],
+  "zones": [
+    { "id": "Z1", "name": "Entrance Lobby", "rect": [0, 0, 10, 10],  "allowed": ["attendee", "vip", "staff", "security"], "capacity": 60 },
+    { "id": "Z2", "name": "Main Hall",      "rect": [10, 0, 30, 18], "allowed": ["attendee", "vip", "staff", "security"], "capacity": 300 },
+    { "id": "Z3", "name": "West Corridor",  "rect": [0, 10, 10, 25], "allowed": ["attendee", "vip", "staff", "security"], "capacity": 40 },
+    { "id": "Z4", "name": "Food Court",     "rect": [30, 0, 40, 12], "allowed": ["attendee", "vip", "staff", "security"], "capacity": 90 },
+    { "id": "Z5", "name": "VIP Lounge",     "rect": [30, 12, 40, 25], "allowed": ["vip", "staff", "security"], "capacity": 30 },
+    { "id": "Z6", "name": "Backstage",      "rect": [10, 18, 22, 25], "allowed": ["staff", "security"], "capacity": 25 },
+    { "id": "Z7", "name": "Control Room",   "rect": [22, 18, 30, 25], "allowed": ["security"], "capacity": 8 }
+  ],
+  "doors": [
+    { "id": "D12", "zones": ["Z1", "Z2"], "at": [10, 5] },
+    { "id": "D13", "zones": ["Z1", "Z3"], "at": [5, 10] },
+    { "id": "D24", "zones": ["Z2", "Z4"], "at": [30, 6] },
+    { "id": "D45", "zones": ["Z4", "Z5"], "at": [35, 12] },
+    { "id": "D25", "zones": ["Z2", "Z5"], "at": [30, 15] },
+    { "id": "D26", "zones": ["Z2", "Z6"], "at": [16, 18] },
+    { "id": "D36", "zones": ["Z3", "Z6"], "at": [10, 22] },
+    { "id": "D67", "zones": ["Z6", "Z7"], "at": [22, 21] }
+  ],
+  "entry_gate": { "id": "G1", "lane": [4, 0, 6, 3], "camera": "C0", "note": "single-file lane; one track in ROI at scan time" },
+  "cameras": [
+    { "id": "C0", "name": "Gate lane",       "coverage": [[3, 0], [7, 0], [7, 3.5], [3, 3.5]] },
+    { "id": "C1", "name": "Lobby",           "coverage": [[0, 0], [10, 0], [10, 9], [0, 9]] },
+    { "id": "C2", "name": "Main Hall West",  "coverage": [[10, 0], [21, 0], [21, 17], [10, 17]] },
+    { "id": "C3", "name": "Main Hall East",  "coverage": [[19, 0], [30, 0], [30, 17], [19, 17]] },
+    { "id": "C4", "name": "Food Court",      "coverage": [[30, 0], [40, 0], [40, 11], [30, 11]] },
+    { "id": "C5", "name": "Backstage door",  "coverage": [[12, 18], [20, 18], [19, 21.5], [13, 21.5]] }
+  ],
+  "qr_stations": [
+    { "id": "S1", "name": "Corridor station", "zone": "Z3", "at": [5, 18], "rotate_s": 10 },
+    { "id": "S2", "name": "VIP station",      "zone": "Z5", "at": [35, 20], "rotate_s": 10 },
+    { "id": "S3", "name": "Backstage station","zone": "Z6", "at": [11.5, 23], "rotate_s": 10 }
+  ]
+}

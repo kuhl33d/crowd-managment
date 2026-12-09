@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crowd Ops Panel</title>
+<meta name="claude:search" content="Interactive prototype of a crowd-management operations panel for an indoor venue. A 2D floor-plan minimap shows people as dots from CCTV and phone-IMU estimates, with camera tiles, role-based trespass alerts, zone occupancy and a setup mode for zones, camera homographies and rotating QR stations. Resembles a security control-room console or venue operations dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a control-room console, dense and exact, calm until something is wrong
+   IDEA a venue operations board: a floor plan on the wall with live markers, CCTV monitors beside it
+   PICTURE the live minimap: walls, doors, warped CCTV floor texture, people as dots, IMU estimates as rings
+   COLOUR transit green band #00463c, white/near-black ground, lime-white #e6f5c8, coral #ff6f59 for trouble
+   TYPE Inter Tight 700 for titles and figures, Inter for text
+   LAYOUT green band with title, mode tabs and KPI row; map left with alerts/occupancy right; camera tiles beneath; phone stacks map, alerts, cameras */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1411);--ink:light-dark(#0e1a17,#e6eee9);--mut:light-dark(#56665f,#93a39d);--line:light-dark(#d8e0dc,#22302b);--panel:light-dark(#f3f7f5,#101c18);--floor:light-dark(#f8fbf9,#0e1916);--wall:light-dark(#10201b,#cfe0d8);--band:#00463c;--bandink:#e6f5c8;--hot:#ff6f59;--warn:light-dark(#a86200,#f0b34a);--ok:light-dark(#1d8a6b,#4cc9a0);--att:light-dark(#1d8a6b,#4cc9a0);--vip:light-dark(#8a3fc4,#c592f2);--stf:light-dark(#1f63d1,#72a8ff);--sec:light-dark(#8f6400,#e0b040)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.fig-n{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em}
+.top{background:var(--band);color:var(--bandink);padding:18px max(3vw,16px) 0}
+.row1{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
+h1{font-size:clamp(24px,3vw,34px);line-height:1.05;margin:0;font-weight:700}
+.sub{color:color-mix(in srgb,var(--bandink) 75%,transparent);font-size:14px;margin-top:4px}
+.tabs{display:flex;gap:4px;background:rgba(0,0,0,.22);padding:4px;border-radius:10px}
+.tabs a{color:var(--bandink);text-decoration:none;padding:10px 18px;border-radius:7px;font-weight:600;min-height:44px;display:flex;align-items:center}
+.tabs a[aria-current=page]{background:var(--bandink);color:var(--band)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));margin-top:16px;border-top:1px solid rgba(230,245,200,.25)}
+.kpi{padding:12px 16px 14px 0}
+.kpi b{display:block;font:700 clamp(24px,2.6vw,32px)/1.1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.kpi span{font-size:13px;color:color-mix(in srgb,var(--bandink) 78%,transparent)}
+.kpi.alert b{color:#ffb3a6}
+.wrap{padding:16px max(3vw,16px) 32px}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+button,.btn{font:600 14px Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--mut)}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--stf);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.hot{border-color:var(--hot);color:var(--hot)}
+.note{font-size:13px;color:var(--mut)}
+.grid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:16px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h2{font-size:18px;margin:0 0 10px;font-weight:700}
+.fig{position:relative;min-height:420px;aspect-ratio:40/26;background:var(--floor);border-radius:10px;border:1px solid var(--line)}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mut);margin-top:10px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.legend i.ring{background:none;border:2px solid var(--mut)}
+.alerts{list-style:none;margin:0;padding:0;max-height:330px;overflow:auto}
+.alerts li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.alerts li:first-child{border-top:0}
+.sev{width:10px;height:10px;border-radius:50%}
+.alerts .t{font-weight:600;font-size:14px}.alerts .d{font-size:13px;color:var(--mut)}
+.alerts button{min-height:36px;font-size:13px;padding:0 10px}
+.empty{color:var(--mut);font-size:14px;padding:8px 0}
+.occ{display:grid;grid-template-columns:8.5em minmax(0,1fr) 4.5em;gap:6px 10px;align-items:center;font-size:13px}
+.bar{height:10px;background:color-mix(in srgb,var(--ink) 9%,transparent);border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok);border-radius:5px}
+.occ .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.side{display:grid;gap:16px}
+.cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:16px}
+.cam{background:#0b0f0e;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.cam canvas{display:block;width:100%;aspect-ratio:16/10}
+.cam div{display:flex;justify-content:space-between;padding:6px 10px;font-size:13px;color:#cfd8d4;background:#121816}
+.who{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:8px 16px;font-size:14px}
+.who b{display:block;font-size:13px;color:var(--mut);font-weight:500}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-top:1px solid var(--line);vertical-align:middle}
+th{font-weight:600;color:var(--mut);font-size:13px;border-top:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+input[type=number]{font:16px Inter,sans-serif;width:5.5em;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+label.chk{display:inline-flex;align-items:center;gap:4px;margin-right:10px;white-space:nowrap;font-size:13px}
+label.chk input{width:18px;height:18px}
+.scroll{overflow-x:auto}
+.setgrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
+.qrs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.qr{text-align:center;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}
+.qr canvas{width:100%;max-width:150px;aspect-ratio:1;image-rendering:pixelated;background:#fff;border-radius:4px}
+.qr .cd{height:4px;background:var(--line);border-radius:2px;margin-top:6px;overflow:hidden}.qr .cd i{display:block;height:100%;background:var(--band)}
+code,pre{font:13px/1.45 ui-monospace,Menlo,monospace}pre{overflow-x:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0 0}
+details{margin-top:20px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+[hidden]{display:none!important}
+.sw{position:absolute;width:0;height:0;overflow:hidden}
+@media(max-width:860px){.grid,.setgrid{grid-template-columns:minmax(0,1fr)}.fig{min-height:300px}}
+@media(max-width:600px){.tabs a{padding:8px 12px}.occ{grid-template-columns:6.5em minmax(0,1fr) 4em}.fig{min-height:240px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="row1">
+    <div><h1 id="ttl">Live operations</h1><div class="sub">Pilot Hall · 40 × 25 m · 6 cameras · 3 QR stations · <span id="clock">00:00</span></div></div>
+    <nav class="tabs" aria-label="Mode"><a href="#live" id="tab-live">Live</a><a href="#setup" id="tab-setup">Setup</a></nav>
+  </div>
+  <div class="kpis" id="kpis"></div>
+</header>
+
+<main class="wrap" id="v-live">
+  <div class="ctrl">
+    <button id="b-play" aria-pressed="true">Running</button>
+    <button id="b-speed" aria-pressed="false">4× speed</button>
+    <button id="b-gt" aria-pressed="false">Ground truth</button>
+    <button id="b-tex" aria-pressed="true">CCTV floor texture</button>
+    <button id="b-surge" class="hot">Surge → Food Court</button>
+    <button id="b-intr" class="hot">Intruder → Control Room</button>
+    <span class="note" id="srcnote">Simulated crowd, sample data</span>
+  </div>
+  <div class="grid">
+    <section class="card">
+      <h2 id="maptitle">Floor minimap</h2>
+      <div class="fig" id="fig"><canvas id="map" aria-label="Floor plan minimap with live positions"></canvas></div>
+      <div class="legend">
+        <span><i style="background:var(--att)"></i>Attendee</span><span><i style="background:var(--vip)"></i>VIP</span><span><i style="background:var(--stf)"></i>Staff</span><span><i style="background:var(--sec)"></i>Security</span>
+        <span><i class="ring"></i>Phone-IMU estimate (blind spot)</span><span><i style="background:var(--hot)"></i>Trespass</span>
+      </div>
+      <div id="who" class="who" style="margin-top:12px"><span class="note">Click a dot to inspect a person.</span></div>
+    </section>
+    <div class="side">
+      <section class="card"><h2>Alerts</h2><ul class="alerts" id="alerts"></ul></section>
+      <section class="card"><h2>Zone occupancy</h2><div class="occ" id="occ"></div></section>
+    </div>
+  </div>
+  <div class="cams" id="cams"></div>
+  <details>
+    <summary>Load a simulator replay (sim/out/replay.json)</summary>
+    <p class="note">The page replays per-second snapshots: <code>[{"t":0,"people":[{"id","role","gt":[x,y],"est":[x,y],"zone_est","src"}]}]</code>. Data is read in your browser only.</p>
+    <input type="file" id="f-replay" accept=".json,application/json"> <button id="b-back" hidden>Back to live simulation</button>
+    <p class="note" id="replaymsg"></p>
+  </details>
+</main>
+
+<main class="wrap" id="v-setup" hidden>
+  <div class="setgrid">
+    <section class="card">
+      <h2>Zones and access rules</h2>
+      <p class="note" style="margin-top:0">Unticking a role makes that zone trespass for it. Changes apply to the live view at once.</p>
+      <div class="scroll"><table id="ztab"></table></div>
+    </section>
+    <section class="card">
+      <h2>Rotating QR stations</h2>
+      <p class="note" style="margin-top:0">Each ESP32 + LCD shows a code that changes every 10 s. A scan proves presence and hard-resets the person's position. The pattern here is illustrative; real codes are HMAC-signed by the server.</p>
+      <div class="qrs" id="qrs"></div>
+    </section>
+  </div>
+  <section class="card" style="margin-top:16px">
+    <h2>Camera calibration</h2>
+    <p class="note" style="margin-top:0">Each camera maps image pixels to floor metres with a homography from 4 or more marked floor points. Select a camera to see its matrix, computed here from its marked points.</p>
+    <div class="setgrid">
+      <div class="scroll"><table id="ctab"></table></div>
+      <div><b id="hname">C1</b> image → floor (metres)<pre id="hmat"></pre><p class="note">Reprojection errors are sample values for the prototype.</p></div>
+    </div>
+  </section>
+</main>
+<div class="sw" id="sw"></div>
+
+<script>
+{
+const V={size:{w:40,h:25},roles:["attendee","vip","staff","security"],
+zones:[{id:"Z1",name:"Entrance Lobby",rect:[0,0,10,10],allowed:["attendee","vip","staff","security"],capacity:60},{id:"Z2",name:"Main Hall",rect:[10,0,30,18],allowed:["attendee","vip","staff","security"],capacity:300},{id:"Z3",name:"West Corridor",rect:[0,10,10,25],allowed:["attendee","vip","staff","security"],capacity:40},{id:"Z4",name:"Food Court",rect:[30,0,40,12],allowed:["attendee","vip","staff","security"],capacity:90},{id:"Z5",name:"VIP Lounge",rect:[30,12,40,25],allowed:["vip","staff","security"],capacity:30},{id:"Z6",name:"Backstage",rect:[10,18,22,25],allowed:["staff","security"],capacity:25},{id:"Z7",name:"Control Room",rect:[22,18,30,25],allowed:["security"],capacity:8}],
+doors:[{id:"D12",zones:["Z1","Z2"],at:[10,5]},{id:"D13",zones:["Z1","Z3"],at:[5,10]},{id:"D24",zones:["Z2","Z4"],at:[30,6]},{id:"D45",zones:["Z4","Z5"],at:[35,12]},{id:"D25",zones:["Z2","Z5"],at:[30,15]},{id:"D26",zones:["Z2","Z6"],at:[16,18]},{id:"D36",zones:["Z3","Z6"],at:[10,22]},{id:"D67",zones:["Z6","Z7"],at:[22,21]}],
+cameras:[{id:"C0",name:"Gate lane",coverage:[[3,0],[7,0],[7,3.5],[3,3.5]],err:0.21},{id:"C1",name:"Lobby",coverage:[[0,0],[10,0],[10,9],[0,9]],err:0.34},{id:"C2",name:"Main Hall West",coverage:[[10,0],[21,0],[21,17],[10,17]],err:0.41},{id:"C3",name:"Main Hall East",coverage:[[19,0],[30,0],[30,17],[19,17]],err:0.38},{id:"C4",name:"Food Court",coverage:[[30,0],[40,0],[40,11],[30,11]],err:0.29},{id:"C5",name:"Backstage door",coverage:[[12,18],[20,18],[19,21.5],[13,21.5]],err:0.52}],
+qr:[{id:"S1",name:"Corridor station",zone:"Z3",at:[5,18]},{id:"S2",name:"VIP station",zone:"Z5",at:[35,20]},{id:"S3",name:"Backstage station",zone:"Z6",at:[11.5,23]}]};
+const $=s=>document.querySelector(s), esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647, gauss=s=>s*Math.sqrt(-2*Math.log(rnd()+1e-9))*Math.cos(6.283*rnd());
+const Z=Object.fromEntries(V.zones.map(z=>[z.id,z]));
+const zoneAt=(x,y)=>V.zones.find(z=>x>=z.rect[0]&&x<=z.rect[2]&&y>=z.rect[1]&&y<=z.rect[3]);
+const adj={};V.zones.forEach(z=>adj[z.id]=[]);V.doors.forEach(d=>{adj[d.zones[0]].push([d.zones[1],d]);adj[d.zones[1]].push([d.zones[0],d])});
+const inPoly=(p,x,y)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const[a,b]=p[i],[e,f]=p[j];if((b>y)!=(f>y)&&x<(e-a)*(y-b)/(f-b)+a)c=!c}return c};
+function route(a,b){const prev={[a]:null},q=[a];while(q.length){const z=q.shift();if(z===b)break;for(const[n,d]of adj[z])if(!(n in prev)){prev[n]=[z,d];q.push(n)}}const out=[];let z=b;while(prev[z]){out.unshift(prev[z][1].at);z=prev[z][0]}return out}
+const ptIn=z=>[z.rect[0]+.8+rnd()*(z.rect[2]-z.rect[0]-1.6),z.rect[1]+.8+rnd()*(z.rect[3]-z.rect[1]-1.6)];
+const clampTo=(z,x,y)=>[Math.min(z.rect[2]-.2,Math.max(z.rect[0]+.2,x)),Math.min(z.rect[3]-.2,Math.max(z.rect[1]+.2,y))];
+const camOf=(x,y)=>V.cameras.find(c=>inPoly(c.coverage,x,y));
+// ---- simulation ----
+const P=[];let T=0,running=true,speed=1,showGT=false,showTex=true,sel=null,replay=null;
+const ROLE_P=[["attendee",.8],["vip",.08],["staff",.09],["security",.03]];
+function pickRole(){let r=rnd();for(const[k,p]of ROLE_P){if((r-=p)<0)return k}return"attendee"}
+function pickDest(a){const ok=V.zones.filter(z=>z.allowed.includes(a.role));if(a.role==="attendee"&&rnd()<.015)return V.zones.filter(z=>!z.allowed.includes(a.role))[Math.floor(rnd()*3)%3]||ok[0];let s=ok.reduce((t,z)=>t+Math.sqrt(z.capacity),0)*rnd();for(const z of ok)if((s-=Math.sqrt(z.capacity))<0)return z;return ok[0]}
+function sendTo(a,z){const cur=zoneAt(a.x,a.y);a.path=[...route(cur.id,z.id),ptIn(z)];a.dwell=0}
+for(let i=0;i<150;i++){const role=pickRole(),ok=V.zones.filter(z=>z.allowed.includes(role)),z=ok[Math.floor(rnd()*ok.length)],[x,y]=ptIn(z);P.push({id:"P-"+(1040+i*7%9000),role,x,y,ex:x,ey:y,ze:z.id,path:[],dwell:rnd()*30,v:1+rnd()*.4,src:"camera",ts:0,herr:0,bias:gauss(.012),lerr:1+gauss(.06),trail:[],cam:null,lastqr:-99})}
+function step(dt){T+=dt;for(const a of P){
+  let vx=0,vy=0;
+  if(a.dwell>0)a.dwell-=dt;else if(!a.path.length){a.dwell=5+rnd()*40;sendTo(a,pickDest(a))}else{const[tx,ty]=a.path[0],dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy),s=a.v*dt;if(d<=s){a.x=tx;a.y=ty;a.path.shift()}else{vx=dx/d*a.v;vy=dy/d*a.v;a.x+=vx*dt;a.y+=vy*dt}}
+  const c=camOf(a.x,a.y),seen=c&&rnd()>.08;a.cam=seen?c.id:null;
+  const st=V.qr.find(q=>Math.hypot(q.at[0]-a.x,q.at[1]-a.y)<1.3);
+  if(seen){a.ex=a.x+gauss(.12);a.ey=a.y+gauss(.12);a.ts=0;a.herr=0;a.src="camera";a.ze=zoneAt(a.x,a.y).id}
+  else if(st&&T-a.lastqr>40&&rnd()<dt*.6){a.ex=st.at[0];a.ey=st.at[1];a.ts=0;a.herr=0;a.src="qr";a.lastqr=T;a.ze=st.zone}
+  else{a.ts+=dt;if(a.ts>1.5&&a.src!=="imu")a.src="imu";a.herr+=a.bias*dt+gauss(.004);const c2=Math.cos(a.herr),s2=Math.sin(a.herr);let nx=a.ex+(vx*c2-vy*s2)*a.lerr*dt,ny=a.ey+(vx*s2+vy*c2)*a.lerr*dt;
+    const zc=zoneAt(nx,ny);if(zc&&(zc.id===a.ze||adj[a.ze].some(([n,d])=>n===zc.id&&Math.hypot(d.at[0]-nx,d.at[1]-ny)<2.2)))a.ze=zc.id;else[nx,ny]=clampTo(Z[a.ze],nx,ny);a.ex=nx;a.ey=ny}
+}}
+const conf=a=>a.src==="imu"?Math.exp(-a.ts/90):1, unc=a=>a.src==="imu"?.35+.06*a.ts:.25;
+// ---- alerts ----
+const acked=new Set();let alerts=[];
+function computeAlerts(people){const out=[],cnt={};for(const a of people){cnt[a.ze]=(cnt[a.ze]||0)+1;const z=Z[a.ze];
+  if(z&&!z.allowed.includes(a.role))out.push({k:"T:"+a.id+z.id,sev:3,id:a.id,t:`Trespass: ${a.id} (${a.role}) in ${z.name}`,d:a.src==="imu"?`Phone-IMU estimate, ${Math.round(conf(a)*100)}% confidence`:a.src==="qr"?"Confirmed by QR scan":`Seen on ${a.cam||"camera"}`});
+  if(a.src==="imu"&&a.ts>60){const s=V.qr.find(q=>q.zone===a.ze)||V.qr.reduce((b,q)=>Math.hypot(q.at[0]-a.ex,q.at[1]-a.ey)<Math.hypot(b.at[0]-a.ex,b.at[1]-a.ey)?q:b);out.push({k:"R:"+a.id,sev:1,id:a.id,t:`Low confidence: ${a.id} in ${Z[a.ze].name}`,d:`${Math.round(a.ts)} s without a fix. Prompt scan at ${s.id}`})}}
+  for(const z of V.zones){const r=(cnt[z.id]||0)/z.capacity;if(r>=.85)out.push({k:"D:"+z.id,sev:r>=1?3:2,t:`${r>=1?"Over capacity":"Near capacity"}: ${z.name}`,d:`${cnt[z.id]} of ${z.capacity} people (${Math.round(r*100)}%)`})}
+  return{list:out.filter(x=>!acked.has(x.k)).sort((a,b)=>b.sev-a.sev),cnt}}
+// ---- drawing ----
+const sw=$("#sw"),col={};["bg","ink","mut","line","floor","wall","hot","warn","att","vip","stf","sec","band"].forEach(n=>{const e=document.createElement("span");e.style.color=`var(--${n})`;sw.appendChild(e);col[n]=e});
+const C=n=>getComputedStyle(col[n]).color, RC={attendee:"att",vip:"vip",staff:"stf",security:"sec"};
+const tex=document.createElement("canvas");tex.width=tex.height=96;{const t=tex.getContext("2d");for(let i=0;i<2600;i++){const g=90+rnd()*120|0;t.fillStyle=`rgba(${g},${g+6},${g},${.25+rnd()*.5})`;t.fillRect(rnd()*96,rnd()*96,1+rnd()*2,1+rnd()*2)}for(let i=0;i<10;i++){t.strokeStyle="rgba(120,130,125,.35)";t.beginPath();t.moveTo(0,i*9.6);t.lineTo(96,i*9.6+rnd()*6);t.stroke()}}
+const cv=$("#map"),ctx=cv.getContext("2d");let K=1,OX=0,OY=0,texPat=null;
+function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;ctx.setTransform(d,0,0,d,0,0);const m=14;K=Math.min((r.width-2*m)/V.size.w,(r.height-2*m)/V.size.h);OX=(r.width-K*V.size.w)/2;OY=(r.height-K*V.size.h)/2;texPat=ctx.createPattern(tex,"repeat")}
+const sx=x=>OX+x*K, sy=y=>OY+y*K;
+const ro=new ResizeObserver(()=>{size();draw()});ro.observe($("#fig"));
+function people(){if(!replay)return P;const f=replay[Math.min(replay.length-1,Math.floor(T))];return f.people.map(p=>({id:p.id,role:p.role||"attendee",x:p.gt?.[0]??p.est[0],y:p.gt?.[1]??p.est[1],ex:p.est[0],ey:p.est[1],ze:p.zone_est||zoneAt(p.est[0],p.est[1])?.id||"Z2",src:p.src||"camera",ts:p.src==="imu"?(p.ts??20):0,cam:p.src==="camera"?(camOf(p.est[0],p.est[1])?.id):null,trail:[]}))}
+function draw(){const ppl=people(),W=cv.clientWidth,H=cv.clientHeight;ctx.clearRect(0,0,W,H);
+  ctx.lineJoin="round";
+  for(const z of V.zones){const[x0,y0,x1,y1]=z.rect;ctx.fillStyle=C("floor");ctx.fillRect(sx(x0),sy(y0),(x1-x0)*K,(y1-y0)*K);
+    if(!z.allowed.includes("attendee")){ctx.save();ctx.beginPath();ctx.rect(sx(x0),sy(y0),(x1-x0)*K,(y1-y0)*K);ctx.clip();ctx.strokeStyle=C(z.allowed.length===1?"hot":"warn");ctx.globalAlpha=.22;ctx.lineWidth=1.5;for(let i=-30;i<60;i++){ctx.beginPath();ctx.moveTo(sx(x0+i*.9),sy(y1));ctx.lineTo(sx(x0+i*.9+(y1-y0)),sy(y0));ctx.stroke()}ctx.restore()}}
+  for(const c of V.cameras){ctx.beginPath();c.coverage.forEach(([x,y],i)=>i?ctx.lineTo(sx(x),sy(y)):ctx.moveTo(sx(x),sy(y)));ctx.closePath();if(showTex){ctx.globalAlpha=.55;ctx.fillStyle=texPat;ctx.fill()}ctx.globalAlpha=.07;ctx.fillStyle=C("stf");ctx.fill();ctx.globalAlpha=.5;ctx.setLineDash([4,4]);ctx.strokeStyle=C("stf");ctx.lineWidth=1;ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+    const[cx,cy]=c.coverage[0];ctx.font="600 11px Inter";ctx.fillStyle=C("stf");ctx.fillText(c.id,sx(cx)+4,sy(cy)+13)}
+  ctx.strokeStyle=C("wall");ctx.lineWidth=Math.max(2,K*.18);for(const z of V.zones){const[x0,y0,x1,y1]=z.rect;ctx.strokeRect(sx(x0),sy(y0),(x1-x0)*K,(y1-y0)*K)}
+  ctx.strokeStyle=C("floor");ctx.lineWidth=Math.max(3,K*.3);for(const d of V.doors){const[x,y]=d.at,vert=[10,22,30].includes(x)&&![10,12,18].includes(y);ctx.beginPath();if(vert){ctx.moveTo(sx(x),sy(y-.8));ctx.lineTo(sx(x),sy(y+.8))}else{ctx.moveTo(sx(x-.8),sy(y));ctx.lineTo(sx(x+.8),sy(y))}ctx.stroke()}
+  ctx.font="600 12px Inter";for(const z of V.zones){ctx.fillStyle=C("mut");ctx.fillText(z.name,sx(z.rect[0])+6,sy(z.rect[3])-7)}
+  for(const q of V.qr){const x=sx(q.at[0]),y=sy(q.at[1]);ctx.fillStyle=C("ink");ctx.fillRect(x-5,y-5,10,10);ctx.fillStyle=C("floor");ctx.fillRect(x-2,y-2,4,4);ctx.fillStyle=C("ink");ctx.font="600 11px Inter";ctx.fillText(q.id,x+8,y+4)}
+  const gate=[4,0,6,3];ctx.strokeStyle=C("ink");ctx.lineWidth=1.5;ctx.strokeRect(sx(gate[0]),sy(gate[1]),2*K,3*K);ctx.fillStyle=C("ink");ctx.fillText("Gate",sx(6.3),sy(1.8));
+  if(sel){const a=ppl.find(p=>p.id===sel);if(a&&a.trail?.length>1){ctx.strokeStyle=C(RC[a.role]);ctx.globalAlpha=.6;ctx.lineWidth=2;ctx.beginPath();a.trail.forEach(([x,y],i)=>i?ctx.lineTo(sx(x),sy(y)):ctx.moveTo(sx(x),sy(y)));ctx.stroke();ctx.globalAlpha=1}}
+  for(const a of ppl){const x=sx(a.ex),y=sy(a.ey),z=Z[a.ze],bad=z&&!z.allowed.includes(a.role),c=bad?C("hot"):C(RC[a.role]);
+    if(showGT){ctx.strokeStyle=C("mut");ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(sx(a.x),sy(a.y));ctx.stroke();ctx.beginPath();ctx.moveTo(sx(a.x)-3,sy(a.y)-3);ctx.lineTo(sx(a.x)+3,sy(a.y)+3);ctx.moveTo(sx(a.x)+3,sy(a.y)-3);ctx.lineTo(sx(a.x)-3,sy(a.y)+3);ctx.stroke()}
+    if(a.src==="imu"){ctx.globalAlpha=.1;ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,Math.min(unc(a)*K,K*6),0,7);ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=c;ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,4,0,7);ctx.stroke()}
+    else{ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,a.src==="qr"?5:4,0,7);ctx.fill();if(a.src==="qr"){ctx.strokeStyle=c;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,y,9,0,7);ctx.stroke()}}
+    if(bad){ctx.strokeStyle=C("hot");ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,11,0,7);ctx.stroke()}
+    if(a.id===sel){ctx.strokeStyle=C("ink");ctx.lineWidth=2;ctx.strokeRect(x-9,y-9,18,18);ctx.fillStyle=C("ink");ctx.font="600 12px Inter";ctx.fillText(a.id,x+12,y-10)}}
+  drawCams(ppl)}
+// ---- camera tiles: floor quad -> image via homography (the same maths the vision service uses) ----
+function homog(src,dst){const A=[],b=[];for(let i=0;i<4;i++){const[x,y]=src[i],[u,v]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)}
+  for(let i=0;i<8;i++){let m=i;for(let r=i+1;r<8;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;[A[i],A[m]]=[A[m],A[i]];[b[i],b[m]]=[b[m],b[i]];for(let r=0;r<8;r++)if(r!==i){const f=A[r][i]/A[i][i];for(let c=i;c<8;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i]}}
+  const h=b.map((v,i)=>v/A[i][i]);return[[h[0],h[1],h[2]],[h[3],h[4],h[5]],[h[6],h[7],1]]}
+const apply=(H,x,y)=>{const w=H[2][0]*x+H[2][1]*y+1;return[(H[0][0]*x+H[0][1]*y+H[0][2])/w,(H[1][0]*x+H[1][1]*y+H[1][2])/w]};
+const IMG=[[60,624],[1220,624],[880,250],[400,250]];// near-left, near-right, far-right, far-left in a 1280x720 frame
+V.cameras.forEach(c=>{c.H=homog(c.coverage,IMG);c.Hinv=homog(IMG,c.coverage)});
+$("#cams").innerHTML=V.cameras.map(c=>`<figure class="cam" style="margin:0"><canvas id="cc-${c.id}" width="320" height="200"></canvas><div><span>${c.id} · ${esc(c.name)}</span><span id="cn-${c.id}">0</span></div></figure>`).join("");
+function drawCams(ppl){for(const c of V.cameras){const k=$("#cc-"+c.id).getContext("2d"),s=320/1280;k.fillStyle="#1a201e";k.fillRect(0,0,320,200);
+  k.beginPath();IMG.forEach(([u,v],i)=>i?k.lineTo(u*s,v*s):k.moveTo(u*s,v*s));k.closePath();const g=k.createLinearGradient(0,60,0,160);g.addColorStop(0,"#3a423f");g.addColorStop(1,"#56605b");k.fillStyle=g;k.fill();
+  k.strokeStyle="rgba(255,255,255,.08)";for(let t=1;t<6;t++){const[a1,b1]=apply(c.H,...lerp(c.coverage[0],c.coverage[3],t/6)),[a2,b2]=apply(c.H,...lerp(c.coverage[1],c.coverage[2],t/6));k.beginPath();k.moveTo(a1*s,b1*s);k.lineTo(a2*s,b2*s);k.stroke()}
+  const vis=ppl.filter(a=>a.cam===c.id).map(a=>{const[u,v]=apply(c.H,a.x,a.y);return{a,u:u*s,v:v*s}}).sort((p,q)=>p.v-q.v);
+  for(const{a,u,v}of vis){const h=20+(v-62)/94*46,w=h*.42;k.fillStyle="rgba(200,210,205,.55)";k.fillRect(u-w/2,v-h,w,h);const z=Z[a.ze],bad=z&&!z.allowed.includes(a.role);k.strokeStyle=bad?"#ff6f59":"#6be3b8";k.lineWidth=1.5;k.strokeRect(u-w/2,v-h,w,h);k.fillStyle=bad?"#ff6f59":"#6be3b8";k.font="10px Inter";k.fillText(a.id,u-w/2,v-h-3)}
+  k.fillStyle="#cfd8d4";k.font="10px ui-monospace,monospace";k.fillText(`${c.id}  ${clock(T)}  REC`,8,14);$("#cn-"+c.id).textContent=vis.length+" in view"}}
+const lerp=(p,q,t)=>[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t];
+const clock=t=>{const s=Math.floor(t);return`${String(Math.floor(s/3600)).padStart(2,"0")}:${String(Math.floor(s/60)%60).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`};
+// ---- panels ----
+function panels(){const ppl=people(),{list,cnt}=computeAlerts(ppl);alerts=list;const n=ppl.length,cam=ppl.filter(a=>a.src!=="imu").length,imu=n-cam,cs=ppl.map(conf).sort((a,b)=>a-b),tres=list.filter(a=>a.k[0]==="T").length;
+  $("#kpis").innerHTML=[[n,"People inside"],[Math.round(cam/n*100)+"%","Camera or QR fixed"],[imu,"In blind spots (IMU)"],[Math.round(cs[n>>1]*100)+"%","Median confidence"],[tres,"Trespass alerts",tres>0],[list.length,"Open alerts",list.some(a=>a.sev>=3)]].map(([v,l,h])=>`<div class="kpi${h?" alert":""}"><b>${v}</b><span>${l}</span></div>`).join("");
+  $("#alerts").innerHTML=list.length?list.slice(0,40).map(a=>`<li><span class="sev" style="background:${a.sev>=3?"var(--hot)":a.sev==2?"var(--warn)":"var(--mut)"}"></span><div><div class="t">${esc(a.t)}</div><div class="d">${esc(a.d)}</div></div><span>${a.id?`<button data-sel="${esc(a.id)}">Locate</button> `:""}<button data-ack="${esc(a.k)}">Ack</button></span></li>`).join(""):`<li><span></span><div class="empty">No open alerts.</div></li>`;
+  $("#occ").innerHTML=V.zones.map(z=>{const c=cnt[z.id]||0,r=c/z.capacity;return`<span>${esc(z.name)}</span><span class="bar"><i style="width:${Math.min(100,r*100)}%;background:${r>=1?"var(--hot)":r>=.85?"var(--warn)":"var(--ok)"}"></i></span><span class="n">${c} / ${z.capacity}</span>`}).join("");
+  $("#clock").textContent=clock(T);
+  const a=ppl.find(p=>p.id===sel);$("#who").innerHTML=a?[["Person",a.id],["Role",a.role],["Zone (HMM)",Z[a.ze]?.name],["Source",a.src==="imu"?"Phone IMU (EKF)":a.src==="qr"?"QR station scan":"Camera "+(a.cam||"")],["Since last fix",Math.round(a.ts)+" s"],["Confidence",Math.round(conf(a)*100)+"%"],["Uncertainty","± "+unc(a).toFixed(1)+" m"],["Access",Z[a.ze]?.allowed.includes(a.role)?"Allowed":"Not allowed"]].map(([k,v])=>`<div><b>${k}</b>${esc(v)}</div>`).join(""):`<span class="note">Click a dot to inspect a person.</span>`}
+$("#alerts").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.ack){acked.add(b.dataset.ack);panels()}if(b.dataset.sel){sel=b.dataset.sel;draw();panels()}});
+cv.addEventListener("click",e=>{const r=cv.getBoundingClientRect(),mx=(e.clientX-r.left-OX)/K,my=(e.clientY-r.top-OY)/K;let best=null,bd=1.6;for(const a of people()){const d=Math.hypot(a.ex-mx,a.ey-my);if(d<bd){bd=d;best=a}}sel=best?.id||null;draw();panels()});
+const tog=(id,f)=>$(id).addEventListener("click",e=>{const b=e.currentTarget,on=b.getAttribute("aria-pressed")!=="true";b.setAttribute("aria-pressed",on);f(on,b);draw()});
+tog("#b-play",(on,b)=>{running=on;b.textContent=on?"Running":"Paused"});tog("#b-speed",on=>speed=on?4:1);tog("#b-gt",on=>showGT=on);tog("#b-tex",on=>showTex=on);
+$("#b-surge").addEventListener("click",()=>{P.filter(a=>a.role!=="security").slice(0,90).forEach(a=>sendTo(a,Z.Z4))});
+$("#b-intr").addEventListener("click",()=>{const a=P.find(a=>a.role==="attendee"&&a.ze!=="Z7");sendTo(a,Z.Z7);a.bias=.03;sel=a.id});
+// ---- setup ----
+function setup(){$("#ztab").innerHTML=`<thead><tr><th>Zone</th><th class="num">Capacity</th><th>Allowed roles</th></tr></thead><tbody>`+V.zones.map(z=>`<tr><td><b>${z.id}</b> ${esc(z.name)}</td><td class="num"><input type="number" min="1" id="cap-${z.id}" value="${z.capacity}"></td><td>${V.roles.map(r=>`<label class="chk"><input type="checkbox" id="al-${z.id}-${r}" ${z.allowed.includes(r)?"checked":""}>${r}</label>`).join("")}</td></tr>`).join("")+"</tbody>";
+  $("#ctab").innerHTML=`<thead><tr><th>Camera</th><th class="num">Points</th><th class="num">Reproj. error</th><th></th></tr></thead><tbody>`+V.cameras.map(c=>`<tr><td><b>${c.id}</b> ${esc(c.name)}</td><td class="num">4</td><td class="num">${c.err.toFixed(2)} m</td><td><button data-cam="${c.id}">Matrix</button></td></tr>`).join("")+"</tbody>";
+  $("#qrs").innerHTML=V.qr.map(q=>`<div class="qr"><canvas id="qr-${q.id}" width="25" height="25"></canvas><div><b>${q.id}</b> ${esc(q.name)}</div><div class="note" id="qt-${q.id}"></div><div class="cd"><i id="qd-${q.id}"></i></div></div>`).join("");showH("C1")}
+function showH(id){const c=V.cameras.find(c=>c.id===id);$("#hname").textContent=`${c.id} ${c.name}`;$("#hmat").textContent=c.Hinv.map(r=>r.map(v=>(v>=0?" ":"")+v.toExponential(3)).join("  ")).join("\n")+`\n\nmarked points (image px → floor m):\n`+IMG.map((p,i)=>`(${p[0]}, ${p[1]}) → (${c.coverage[i][0]}, ${c.coverage[i][1]})`).join("\n")}
+setup();
+$("#ztab").addEventListener("change",e=>{const m=e.target.id.match(/^(cap|al)-(Z\d)(?:-(\w+))?/);if(!m)return;const z=Z[m[2]];if(m[1]==="cap")z.capacity=Math.max(1,+e.target.value||1);else z.allowed=V.roles.filter(r=>$(`#al-${z.id}-${r}`).checked);panels();draw()});
+$("#ctab").addEventListener("click",e=>{const b=e.target.closest("button[data-cam]");if(b)showH(b.dataset.cam)});
+const fnv=s=>{let h=2166136261;for(const ch of s)h=Math.imul(h^ch.charCodeAt(0),16777619)>>>0;return h};
+function drawQR(){const now=Date.now()/1000,win=Math.floor(now/10);for(const q of V.qr){const k=$("#qr-"+q.id).getContext("2d"),tok=fnv(`${q.id}|${win}`).toString(16).padStart(8,"0");let s=fnv(tok)||1;const r=()=>(s=s*16807%2147483647)/2147483647;k.fillStyle="#fff";k.fillRect(0,0,25,25);k.fillStyle="#000";
+  for(let y=0;y<25;y++)for(let x=0;x<25;x++)if(r()<.5)k.fillRect(x,y,1,1);
+  for(const[fx,fy]of[[0,0],[18,0],[0,18]]){k.fillStyle="#fff";k.fillRect(fx-(fx?1:0),fy-(fy?1:0),8,8);k.fillStyle="#000";k.fillRect(fx,fy,7,7);k.fillStyle="#fff";k.fillRect(fx+1,fy+1,5,5);k.fillStyle="#000";k.fillRect(fx+2,fy+2,3,3)}
+  $("#qt-"+q.id).textContent=`${q.id}·${win%100000}·${tok}`;$("#qd-"+q.id).style.width=(100-(now%10)*10)+"%"}}
+// ---- replay ----
+$("#f-replay").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d)||!d[0]?.people)throw new Error("expected an array of {t, people}");replay=d;T=0;sel=null;$("#b-back").hidden=false;$("#srcnote").textContent="Replaying simulator output";$("#replaymsg").textContent=`${d.length} snapshots, ${d[0].people.length} people.`;showGT=true;$("#b-gt").setAttribute("aria-pressed","true")}catch(err){$("#replaymsg").textContent="Could not read file: "+err.message}});
+$("#b-back").addEventListener("click",()=>{replay=null;T=0;$("#b-back").hidden=true;$("#srcnote").textContent="Simulated crowd, sample data";$("#replaymsg").textContent=""});
+// ---- routing + loop ----
+function route_(){const s=location.hash==="#setup";$("#v-live").hidden=s;$("#v-setup").hidden=!s;$("#tab-live").setAttribute("aria-current",s?"false":"page");$("#tab-setup").setAttribute("aria-current",s?"page":"false");$("#ttl").textContent=s?"Venue setup":"Live operations";if(!s){size();draw()}}
+addEventListener("hashchange",route_);route_();
+for(let i=0;i<600;i++)step(.5);T=0;P.forEach(a=>a.lastqr=-99);// warm start: crowd already mid-event
+let last=performance.now(),acc=0,trailT=0;
+function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;if(running){const d=dt*speed;if(replay){T=Math.min(replay.length-1,T+d)}else{let r=d;while(r>0){const s=Math.min(r,.1);step(s);r-=s}}
+  trailT+=d;if(trailT>1){trailT=0;for(const a of P){a.trail.push([a.ex,a.ey]);if(a.trail.length>40)a.trail.shift()}}}
+  if(!$("#v-live").hidden)draw();acc+=dt;if(acc>.5){acc=0;panels();if(!$("#v-setup").hidden)drawQR()}requestAnimationFrame(loop)}
+panels();drawQR();requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
